@@ -154,6 +154,15 @@ would have caught a defect that actually got through.
   into `RETIRED_POLICY_NAMES` / `$RetiredPolicies`, which both scripts delete on
   every run and on uninstall, so the Error row also clears on machines that
   ran an older version.
+- **Chromium changes the format of its policy YAML, and the weekly run goes
+  red with nothing wrong in the scripts.** On 2026-12-07 Chromium dropped the
+  top-level `type: main` / `int` / `int-enum` line and kept the type only inside
+  `schema:` (`type: boolean` / `integer`); brave-core still uses the old form.
+  `verify-keys.py` looked only for the old line and failed on all eleven
+  upstream policies for four weeks before anyone looked. `declared_type()` now
+  reads either spelling and still reports an unfamiliar one. When the weekly
+  badge is red, read the log first: a failure on every upstream policy at once
+  means the source changed shape, not that the scripts broke.
 - **Brave 155 marks five applied policies deprecated:** `IPFSEnabled`,
   `PromotionalTabsEnabled` and the three `PrivacySandbox*`. They still take
   effect and still matter on older builds, so they are kept deliberately.

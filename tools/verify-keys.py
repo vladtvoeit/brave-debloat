@@ -189,6 +189,34 @@ def find_retired(body):
     return retired
 
 
+# How a policy's type is spelled in the YAML. brave-core still writes it at the
+# top level ("main" for a boolean, "int" or "int-enum" for an integer); Chromium
+# dropped that line and keeps only the JSON-schema type inside schema:
+# ("boolean", "integer"). The weekly run went red on all eleven upstream
+# policies the day that changed, with nothing wrong in the scripts.
+YAML_KINDS = {
+    "main": "bool",
+    "int": "integer",
+    "int-enum": "integer",
+    "boolean": "bool",
+    "integer": "integer",
+}
+TOP_TYPE = re.compile(r"^type:\s*(\S+)", re.M)
+SCHEMA_TYPE = re.compile(r"^schema:\s*\n(?:[ ]{2}.*\n)*?[ ]{2}type:\s*(\S+)", re.M)
+
+
+def declared_type(definition):
+    """The type a policy YAML declares, from whichever place it is written.
+
+    The top-level line wins when both exist. Returns None only when neither is
+    there; an unfamiliar value is returned as is and reported by the caller."""
+    for pattern in (TOP_TYPE, SCHEMA_TYPE):
+        found = pattern.search(definition)
+        if found:
+            return found.group(1)
+    return None
+
+
 def between(text, opener, closer):
     """Slice a block out by its delimiters, insisting both are unambiguous.
 
@@ -440,25 +468,19 @@ def main():
                 )
 
         # The YAML is already fetched, so the declared type is free to check.
-        # Chromium spells a boolean policy "main" at the top level and an
-        # integer one "int" or "int-enum"; "boolean" only appears indented
-        # inside schema:, which is why matching it here never fired.
-        declared = re.search(r"^type:\s*(\S+)", definition, re.M)
+        declared = declared_type(definition)
         if declared is None:
-            failures.append(f"policy {name} has no type: line in {source}")
+            failures.append(f"policy {name} has no type in {source}")
         elif name in mac_policy_kinds:
-            yaml_kind = {"main": "bool", "int": "integer", "int-enum": "integer"}.get(
-                declared.group(1)
-            )
+            yaml_kind = YAML_KINDS.get(declared)
             used = mac_policy_kinds[name]
             if yaml_kind is None:
                 failures.append(
-                    f"policy {name} has an unrecognised type in {source}: "
-                    f"{declared.group(1)}"
+                    f"policy {name} has an unrecognised type in {source}: {declared}"
                 )
             elif yaml_kind != used:
                 failures.append(
-                    f"policy {name} is {declared.group(1)} in {source} "
+                    f"policy {name} is {declared} in {source} "
                     f"({yaml_kind}) but the script writes it as {used}"
                 )
 
